@@ -23,6 +23,8 @@ from __future__ import annotations
 import bpy
 from bpy.types import Header, Operator, Panel, Space
 
+from forge import page_content as pages
+
 from . import core, ui_props
 
 SPACE_IDNAME = "DMF_ST_workbench"
@@ -120,9 +122,9 @@ def _pages_draw(self, context) -> None:
     layout.use_property_split = False
     layout.use_property_decorate = False
     strip = layout.column(align=True)
-    for page in ui_props.PAGES:
-        icon = ui_props.PAGE_ICONS.get(page, "DOT")
-        label = page.replace("_", " ").title()
+    for page in pages.PAGES:
+        icon = pages.PAGE_ICONS.get(page, "DOT")
+        label = pages.page_label(page)
         try:
             strip.prop_enum(settings, "props_page", page, text=label, icon=icon)
         except TypeError:
@@ -130,7 +132,7 @@ def _pages_draw(self, context) -> None:
 
 
 def _pages_header_draw(self, context) -> None:
-    self.layout.label(text="Pages", icon="WINDOW")
+    self.layout.label(text=pages.SURFACE["pages_header"], icon="WINDOW")
 
 
 def editor_space_classes() -> list[type]:
@@ -140,9 +142,9 @@ def editor_space_classes() -> list[type]:
         (Space,),
         {
             "bl_idname": SPACE_IDNAME,
-            "bl_label": "Hero Retarget Workbench",
+            "bl_label": pages.SURFACE["workspace_title"],
             "bl_icon": "ARMATURE_DATA",
-            "bl_description": "Port a custom model onto a live Deadlock hero",
+            "bl_description": pages.SURFACE["space_description"],
         },
     )
     header = type(
@@ -161,7 +163,7 @@ def editor_space_classes() -> list[type]:
         (Panel,),
         {
             "bl_idname": ROOT_IDNAME,
-            "bl_label": "Hero Retarget Workbench",
+            "bl_label": pages.SURFACE["workspace_title"],
             "bl_space_type": "CUSTOM",
             "bl_space_idname": SPACE_IDNAME,
             "bl_region_type": "WINDOW",
@@ -359,8 +361,7 @@ class DMF_OT_open_workbench(Operator):
             space.show_region_ui = True
         core.set_status(
             context.scene.dmf,
-            "This Blender build cannot register editor types; open the Deadlock "
-            "sidebar (N) instead",
+            pages.SURFACE["fallback_open"],
             "WARN",
         )
         return {"FINISHED"}

@@ -17,18 +17,11 @@ from pathlib import Path
 
 import bpy
 from bpy.types import Panel
-from forge import bonerules, paths, stageflow
+from forge import bonerules, page_content as pages, paths, stageflow
 
 from . import clipops, core, heropick, properties, rules, tailops, tailpreview, ui_popit, workbench
 
 
-_STATUS_ICONS = {
-    "INFO": "STATUS_INFO",
-    "BUSY": "TIME",
-    "OK": "CHECKMARK",
-    "ERROR": "ERROR",
-    "WARN": "STATUS_WARNING",
-}
 
 _CHECK_ICONS = {
     "pass": "CHECKMARK",
@@ -116,7 +109,6 @@ def _hero_picker(layout, settings) -> None:
         layout,
         ["dmf.choose_hero"],
         enabled=bool(shown) and not settings.job_running,
-        labels={"dmf.choose_hero": "Use model"},
     )
     if settings.hero_model_path:
         layout.label(text=settings.hero_model_path, icon="FILE")
@@ -249,16 +241,16 @@ def _surface(layout) -> None:
         str(part) for part in getattr(module, "bl_info", {}).get("version", ())
     )
     if version:
-        layout.label(text=f"Hero Retarget Workbench {version}", icon="INFO")
+        layout.label(text=f"{pages.SURFACE['props_title']} {version}", icon="INFO")
     error = surface_error()
     if surface_name() == "editor":
-        layout.operator("dmf.open_workbench", text="Open the Workbench editor", icon="WINDOW")
+        layout.operator("dmf.open_workbench", text=pages.SURFACE["open_editor"], icon="WINDOW")
         if error:
             layout.label(text=f"Editor note: {error}", icon="INFO")
         return
-    layout.operator("dmf.open_workbench", text="Open the Workbench sidebar", icon="VIEW3D")
+    layout.operator("dmf.open_workbench", text=pages.SURFACE["open_sidebar"], icon="VIEW3D")
     layout.label(
-        text="This Blender build cannot register editor types, so use the sidebar with N",
+        text=pages.SURFACE["fallback_sidebar"],
         icon="INFO",
     )
 
@@ -268,10 +260,16 @@ def _job(layout, settings) -> None:
     ui_popit.job(layout, settings)
 
 
+def _panel(cls):
+    for key, value in pages.panel_attributes(cls.__name__).items():
+        setattr(cls, key, value)
+    return cls
+
+
 class DMF_PT_main(Panel):
-    bl_label = "Workbench"
+    bl_label = pages.SURFACE["sidebar_title"]
     bl_idname = "DMF_PT_main"
-    bl_description = "Port a custom mesh onto a live Deadlock hero with an explicit bone map and an Axis proof"
+    bl_description = pages.SURFACE["sidebar_description"]
     bl_icon = "OUTLINER_OB_ARMATURE"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
@@ -296,21 +294,16 @@ class DMF_PT_main(Panel):
         ui_popit.bubble(
             layout,
             settings.status,
-            _STATUS_ICONS.get(settings.status_kind, "STATUS_INFO"),
+            pages.status_icon(settings.status_kind, style="bubble"),
             alert=settings.status_kind == "ERROR",
         )
         _job(layout, settings)
         _surface(layout)
 
 
+@_panel
 class DMF_PT_setup(Panel):
-    bl_label = "Setup"
     bl_idname = "DMF_PT_setup"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -321,22 +314,22 @@ class DMF_PT_setup(Panel):
         ui_popit.page(
             layout,
             settings,
-            "Setup",
+            pages.page_title("DMF_PT_setup"),
             "ready" if ready else "paths missing",
             "CHECKMARK" if ready else "QUESTION",
             alert=not ready,
         )
-        live = _section(layout, "Live game", "WORLD", settings.build or "not detected")
+        live = _section(layout, pages.text("sec_live_game"), "WORLD", settings.build or "not detected")
         live.prop(settings, "deadlock_root", text="Install")
         live.prop(settings, "s2v_cli", text="S2V CLI")
         gui_note = paths.s2v_gui_note(settings.s2v_cli)
         if gui_note:
             _hint(live, gui_note, "ERROR", alert=True)
-        ui_popit.glyphs(live, ["dmf.detect_paths"], labels={"dmf.detect_paths": "Detect paths"})
+        ui_popit.glyphs(live, ["dmf.detect_paths"])
 
         tools = _section(
             layout,
-            "Compile toolchain",
+            pages.text("sec_compile_toolchain"),
             "TOOL_SETTINGS",
             core.tools_build(settings) or "no build",
         )
@@ -345,14 +338,14 @@ class DMF_PT_setup(Panel):
         if folder is not None:
             tools.label(text=str(folder), icon="FILE_FOLDER")
         else:
-            _hint(tools, "Set the CSDK folder that holds resourcecompiler.exe", "QUESTION")
+            _hint(tools, pages.text("hint_4f6c7ec305"), "QUESTION")
         ui_popit.stat(tools, "selected", Path(settings.csdk_root).name if settings.csdk_root else "not set", "TOOL_SETTINGS")
         tools.operator("dmf.refresh_clients", text="Find toolchains", icon="FILE_REFRESH")
 
         project = Path(settings.project_file) if settings.project_file else None
         workspace = _section(
             layout,
-            "Mods & projects",
+            pages.text("sec_mods_projects"),
             "PACKAGE",
             f"{len(settings.scan_roots)} roots, {settings.mods_scanned} found",
         )
@@ -371,18 +364,13 @@ class DMF_PT_setup(Panel):
                 icon="IMPORT",
             ).enabled = not settings.job_running
         else:
-            _hint(workspace, "No project open", "QUESTION")
+            _hint(workspace, pages.text("hint_97702393ca"), "QUESTION")
             workspace.prop_enum(settings, "props_page", "MODS", text="Open Mods", icon="PACKAGE")
 
 
+@_panel
 class DMF_PT_source(Panel):
-    bl_label = "Source"
     bl_idname = "DMF_PT_source"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -391,7 +379,7 @@ class DMF_PT_source(Panel):
         layout.use_property_decorate = False
 
         ui_popit.job(layout, settings)
-        hero = ui_popit.page(layout, settings, "Source", _hero_state(settings), "WORLD")
+        hero = ui_popit.page(layout, settings, pages.page_title("DMF_PT_source"), _hero_state(settings), "WORLD")
         _hero_picker(hero, settings)
         if settings.source_origin:
             ui_popit.stat(hero, "Source", settings.source_origin, "PACKAGE")
@@ -399,9 +387,8 @@ class DMF_PT_source(Panel):
             hero,
             ["dmf.detect", "dmf.extract"],
             enabled=not settings.job_running,
-            labels={"dmf.detect": "Detect build", "dmf.extract": "Extract hero"},
         )
-        _primary(hero, "dmf.import_hero", "Import model", "IMPORT", enabled=not settings.job_running)
+        _primary(hero, "dmf.import_hero", pages.primary_label("dmf.import_hero"), "IMPORT", enabled=not settings.job_running)
         hero.prop(settings, "target_armature", text="Skeleton")
         hero.prop(settings, "target_body", text="Body")
 
@@ -410,7 +397,6 @@ class DMF_PT_source(Panel):
             custom,
             ["dmf.import_custom"],
             enabled=not settings.job_running,
-            labels={"dmf.import_custom": "Import model"},
         )
         custom.prop(settings, "custom_mesh", text="Mesh")
         custom.prop(settings, "custom_armature", text="Rig")
@@ -420,17 +406,12 @@ class DMF_PT_source(Panel):
         custom.prop(settings, "axis_preset", text="Axis")
         custom.prop(settings, "fit_scale", text="Scale")
         custom.prop(settings, "fit_to_height", text="Match hero height")
-        _primary(custom, "dmf.fit", "Fit to hero", "TRANSFORM_ORIGINS", enabled=not settings.job_running)
+        _primary(custom, "dmf.fit", pages.primary_label("dmf.fit"), "TRANSFORM_ORIGINS", enabled=not settings.job_running)
 
 
+@_panel
 class DMF_PT_source_files(Panel):
-    bl_label = "Files"
     bl_idname = "DMF_PT_source_files"
-    bl_parent_id = "DMF_PT_source"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -445,17 +426,12 @@ class DMF_PT_source_files(Panel):
         _path_row(layout, settings, "materials_dir", "Hero materials")
         _path_row(layout, settings, "custom_model", "Model file")
         _path_row(layout, settings, "custom_materials_dir", "Model materials")
-        _hint(layout, "Blank uses the extraction folder", "MATERIAL")
+        _hint(layout, pages.text("hint_b402b8329c"), "MATERIAL")
 
 
+@_panel
 class DMF_PT_update(Panel):
-    bl_label = "Update old addon"
     bl_idname = "DMF_PT_update"
-    bl_parent_id = "DMF_PT_mods"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -473,7 +449,7 @@ class DMF_PT_update(Panel):
         _primary(
             box,
             "dmf.update_old_addon",
-            "Import, update & stage",
+            pages.primary_label("dmf.update_old_addon"),
             "FILE_REFRESH",
             enabled=not settings.job_running and settings.hero_slug not in ("", "NONE"),
         )
@@ -482,25 +458,20 @@ class DMF_PT_update(Panel):
         stage.operator("dmf.stage_update", text="Stage update in CSDK", icon="FILE_FOLDER")
         _hint(
             box,
-            "The update copies its content tree into the Setup CSDK addon, then Compile is separate",
+            pages.text("hint_e8f2a2a0d5"),
             "INFO",
         )
 
-        advanced = _section(layout, "Advanced", "OPTIONS")
+        advanced = _section(layout, pages.text("sec_advanced"), "OPTIONS")
         _path_row(advanced, settings, "update_old_vmdl", "Old vmdl")
         advanced.operator("dmf.pick_old_vmdl", text="Choose old vmdl", icon="FILEBROWSER")
         _path_row(advanced, settings, "update_output", "Output stage")
         advanced.prop(settings, "update_replace_output", text="Replace output folder")
 
 
+@_panel
 class DMF_PT_parts(Panel):
-    bl_label = "Parts"
     bl_idname = "DMF_PT_parts"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -512,7 +483,7 @@ class DMF_PT_parts(Panel):
         collection_box = ui_popit.page(
             layout,
             settings,
-            "Parts",
+            pages.page_title("DMF_PT_parts"),
             f"{len(settings.parts)}" if settings.parts else "not scanned",
             "GROUP",
         )
@@ -540,14 +511,13 @@ class DMF_PT_parts(Panel):
                 icon="FILE_FOLDER",
             )
         else:
-            _hint(collection_box, "No Blender collections in this file", "QUESTION")
+            _hint(collection_box, pages.text("hint_7f000e2e66"), "QUESTION")
         ui_popit.glyphs(
             collection_box,
             ["dmf.use_active_collection", "dmf.scan_parts"],
-            labels={"dmf.use_active_collection": "Use active", "dmf.scan_parts": "Scan parts"},
         )
         if not settings.parts:
-            _hint(collection_box, "Choose a collection and scan it", "QUESTION")
+            _hint(collection_box, pages.text("hint_8c955df8d2"), "QUESTION")
         else:
             ui_popit.column_header(
                 collection_box,
@@ -572,17 +542,12 @@ class DMF_PT_parts(Panel):
                 ui_popit.stat(collection_box, "part", part.name, "OBJECT_DATA")
                 collection_box.operator("dmf.use_part", text="Use selected part", icon="OBJECT_DATA")
             else:
-                _hint(collection_box, "Selected object is gone, so scan again", "ERROR", alert=True)
+                _hint(collection_box, pages.text("hint_9d1b1f2af4"), "ERROR", alert=True)
 
 
+@_panel
 class DMF_PT_parts_materials(Panel):
-    bl_label = "Material slots"
     bl_idname = "DMF_PT_parts_materials"
-    bl_parent_id = "DMF_PT_parts"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -594,12 +559,12 @@ class DMF_PT_parts_materials(Panel):
             icon="MATERIAL",
         )
         layout.prop(settings, "material_source", text="Source")
-        ui_popit.glyphs(layout, ["dmf.scan_materials"], labels={"dmf.scan_materials": "Scan slots"})
+        ui_popit.glyphs(layout, ["dmf.scan_materials"])
         if settings.material_source is None:
-            _hint(layout, "Set a source object, then scan its slots", "QUESTION")
+            _hint(layout, pages.text("hint_38acdac495"), "QUESTION")
             return
         if settings.custom_mesh is None:
-            _hint(layout, "Choose an active part before assigning slots", "QUESTION")
+            _hint(layout, pages.text("hint_89c3ded69c"), "QUESTION")
             return
         ui_popit.micro(layout, "Source slots", "IMPORT")
         ui_popit.column_header(
@@ -641,14 +606,9 @@ class DMF_PT_parts_materials(Panel):
         actions.operator("dmf.clear_part_material", text="Clear selected slot", icon="REMOVE")
 
 
+@_panel
 class DMF_PT_cloth(Panel):
-    bl_label = "Cloth"
     bl_idname = "DMF_PT_cloth"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -661,20 +621,19 @@ class DMF_PT_cloth(Panel):
         box = ui_popit.page(
             layout,
             settings,
-            "Cloth",
+            pages.page_title("DMF_PT_cloth"),
             f"{chains} chains" if chains else "not scanned",
             "MOD_CLOTH",
         )
         ui_popit.glyphs(
             box,
             ["dmf.import_hero_parts", "dmf.scan_cloth"],
-            labels={"dmf.import_hero_parts": "Import parts", "dmf.scan_cloth": "Scan chains"},
         )
         ui_popit.micro(box, "Chains from", "MOD_CLOTH")
         _chips(box, settings, "cloth_source", (("HERO", "Hero"), ("CUSTOM", "Custom rig")))
         if settings.cloth_source == "CUSTOM":
             if settings.custom_armature is None:
-                _hint(box, "Choose your model's rig first", "QUESTION")
+                _hint(box, pages.text("hint_eec8f02f36"), "QUESTION")
             else:
                 box.label(
                     text=f"{settings.custom_armature.name}: {len(settings.custom_armature.data.bones)} bones",
@@ -702,7 +661,7 @@ class DMF_PT_cloth(Panel):
             row.label(text=f"{len(settings.hero_parts)}", icon="OBJECT_DATA")
             ui_popit.name_width(box, settings, "hero_parts_name_width")
         else:
-            _hint(box, "Import the hero to bring in hair, jacket and the rest", "QUESTION")
+            _hint(box, pages.text("hint_3c79a2c372"), "QUESTION")
 
         built_rows = [row for row in settings.cloth_chains if row.target_mesh is not None]
         if built_rows:
@@ -763,15 +722,13 @@ class DMF_PT_cloth(Panel):
                     box.label(text=f"{chain.joined} bones joined to the hero", icon="CHECKMARK")
                 _hint(
                     box,
-                    "Join copies this chain into the hero armature, without the vnmskel",
+                    pages.text("hint_f59e338508"),
                     "INFO",
                 )
             actions = ["dmf.build_chain_cloth", "dmf.build_all_cloth"]
-            labels = {"dmf.build_chain_cloth": "Build cloth", "dmf.build_all_cloth": "Build all"}
             if chain.source == "CUSTOM":
                 actions.insert(0, "dmf.join_cloth_chain")
-                labels["dmf.join_cloth_chain"] = "Join to hero"
-            ui_popit.glyphs(box, actions, labels=labels)
+            ui_popit.glyphs(box, actions)
             proxy = box.row(align=True)
             proxy.operator("dmf.mark_cloth_proxy", text="Mark Source 2 proxy", icon="MOD_PHYSICS")
             if chain.proxy:
@@ -784,19 +741,14 @@ class DMF_PT_cloth(Panel):
             else:
                 _hint(
                     box,
-                    "Build writes chain vertex groups, a root pin group, and a cloth modifier on the hero mesh",
+                    pages.text("hint_305b9199ae"),
                     "INFO",
                 )
 
 
+@_panel
 class DMF_PT_rules(Panel):
-    bl_label = "Rules"
     bl_idname = "DMF_PT_rules"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -807,25 +759,19 @@ class DMF_PT_rules(Panel):
         box = ui_popit.page(
             layout,
             settings,
-            "Rules",
+            pages.page_title("DMF_PT_rules"),
             f"{len(settings.bone_rules)}" if settings.bone_rules else "none",
             "DRIVER",
         )
         ui_popit.glyphs(
             box,
             ["dmf.add_rule", "dmf.rule_from_row", "dmf.apply_rules", "dmf.learn_rules"],
-            labels={
-                "dmf.add_rule": "Add rule",
-                "dmf.rule_from_row": "From selection",
-                "dmf.apply_rules": "Apply rules",
-                "dmf.learn_rules": "Learn rules",
-            },
         )
 
         if not settings.bone_rules:
             _hint(
                 box,
-                "Add a rule by hand, or write one from the selected bone-map row",
+                pages.text("hint_c23b03c4e1"),
                 "QUESTION",
             )
             return
@@ -849,7 +795,7 @@ class DMF_PT_rules(Panel):
         if caught:
             box.label(text=f"{len(caught)} unanswered rows match", icon="CHECKMARK")
         else:
-            _hint(box, "No unanswered row matches this pattern yet", "INFO")
+            _hint(box, pages.text("hint_a808358574"), "INFO")
         _hint(box, bonerules.describe(rules.rule_of(rule)), "INFO")
 
         ui_popit.column_header(
@@ -889,12 +835,6 @@ def _draw_ik(layout, settings) -> None:
     ui_popit.glyphs(
         box,
         ["dmf.scan_ik", "dmf.apply_ik", "dmf.bake_ik", "dmf.clear_ik"],
-        labels={
-            "dmf.scan_ik": "Find",
-            "dmf.apply_ik": "Constrain",
-            "dmf.bake_ik": "Bake",
-            "dmf.clear_ik": "Clear",
-        },
     )
     if settings.ik_bones:
         index = max(0, min(settings.ik_index, len(settings.ik_bones) - 1))
@@ -940,7 +880,6 @@ def _draw_tail(layout, settings) -> None:
         box,
         ["dmf.scan_tails", "dmf.preview_tail"],
         enabled=not settings.job_running,
-        labels={"dmf.scan_tails": "Scan tails", "dmf.preview_tail": "Frame rig"},
     )
     _path_row(box, settings, "tail_scan_dir", "Extra folder")
 
@@ -996,7 +935,7 @@ def _draw_tail(layout, settings) -> None:
     )
     _hint(
         box,
-        "Adds the chosen tail to imported clips, compiles them, and leaves the vnmskel unpacked",
+        pages.text("hint_eb33a6098b"),
         "INFO",
     )
     if not imported:
@@ -1055,14 +994,9 @@ def _draw_tail(layout, settings) -> None:
         ui_popit.bubble(box, message, "INFO")
 
 
+@_panel
 class DMF_PT_animations(Panel):
-    bl_label = "Animations"
     bl_idname = "DMF_PT_animations"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1075,19 +1009,13 @@ class DMF_PT_animations(Panel):
         box = ui_popit.page(
             layout,
             settings,
-            "Animations",
+            pages.page_title("DMF_PT_animations"),
             f"{imported}/{len(settings.clips)}" if settings.clips else "not scanned",
             "ACTION",
         )
         ui_popit.glyphs(
             box,
             ["dmf.scan_clips", "dmf.import_clips", "dmf.bake_clips", "dmf.cancel_clips"],
-            labels={
-                "dmf.scan_clips": "Scan",
-                "dmf.import_clips": "Import all",
-                "dmf.bake_clips": "Bake + write",
-                "dmf.cancel_clips": "Stop",
-            },
         )
         _path_row(box, settings, "clips_dir", "Folder (optional)")
         ui_popit.stat(
@@ -1109,7 +1037,7 @@ class DMF_PT_animations(Panel):
         if not settings.clips:
             _hint(
                 box,
-                "Extract a hero, then scan, and clip folders are found automatically",
+                pages.text("hint_2e87b2fcdd"),
                 "QUESTION",
             )
             return
@@ -1151,12 +1079,6 @@ class DMF_PT_animations(Panel):
         ui_popit.glyphs(
             box,
             ["dmf.import_clip", "dmf.preview_clip", "dmf.export_clip", "dmf.bake_clip"],
-            labels={
-                "dmf.import_clip": "Import",
-                "dmf.preview_clip": "Preview",
-                "dmf.export_clip": "Write",
-                "dmf.bake_clip": "Bake",
-            },
         )
         prefix = box.row(align=True)
         prefix.prop(settings, "clip_prefix", text="Prefix")
@@ -1168,38 +1090,27 @@ class DMF_PT_animations(Panel):
 
 
 
+@_panel
 class DMF_PT_compare(Panel):
-    bl_label = "Compare"
     bl_idname = "DMF_PT_compare"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
-        box = ui_popit.page(layout, settings, "Compare", "both rigs" if settings.compare_active else "off", "SPLIT_VERTICAL")
+        box = ui_popit.page(layout, settings, pages.page_title("DMF_PT_compare"), "both rigs" if settings.compare_active else "off", "SPLIT_VERTICAL")
         ui_popit.glyphs(
             box,
             ["dmf.compare_split", "dmf.compare_clear"],
-            labels={"dmf.compare_split": "Split", "dmf.compare_clear": "Clear"},
         )
         box.prop_search(settings, "compare_action", bpy.data, "actions", text="Action")
         box.operator("dmf.apply_compare_action", text="Apply to both rigs", icon="ACTION")
 
 
+@_panel
 class DMF_PT_skeleton(Panel):
-    bl_label = "Skeleton"
     bl_idname = "DMF_PT_skeleton"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1212,18 +1123,18 @@ class DMF_PT_skeleton(Panel):
         top = ui_popit.page(
             layout,
             settings,
-            "Skeleton",
+            pages.page_title("DMF_PT_skeleton"),
             f"{mapped}/{len(settings.bone_map)}" if settings.bone_map else "not scanned",
             "BONE_DATA",
         )
-        ui_popit.glyphs(top, ["dmf.scan_bones"], labels={"dmf.scan_bones": "Scan bones"})
+        ui_popit.glyphs(top, ["dmf.scan_bones"])
         ui_popit.micro(top, "Show", "FILTER")
         _chips(top, settings, "bone_filter", (
             ("ALL", "All"), ("UNMATCHED", "Unmatched"), ("MAPPED", "Mapped"),
             ("EXTRA", "Extra"), ("IGNORED", "Ignored"),
         ))
         if settings.bone_rules:
-            _hint(layout, "Scan applies your rules to unmatched names", "INFO")
+            _hint(layout, pages.text("hint_0e1f1eb2db"), "INFO")
         if settings.rule_fill_running:
             filling = layout.row(align=True)
             filling.label(
@@ -1232,20 +1143,19 @@ class DMF_PT_skeleton(Panel):
             )
             filling.operator("dmf.stop_rules", text="Stop", icon="CANCEL")
 
-        pose = _section(layout, "Ref pose", "ARMATURE_DATA", settings.pose_stance or "no stance")
+        pose = _section(layout, pages.text("sec_ref_pose"), "ARMATURE_DATA", settings.pose_stance or "no stance")
         ui_popit.glyphs(
             pose,
             ["dmf.pose_preview", "dmf.pose_clear"],
-            labels={"dmf.pose_preview": "Preview pose", "dmf.pose_clear": "Clear"},
         )
         if settings.pose_preview_error:
             _hint(pose, settings.pose_preview_error, "ERROR", alert=True)
         elif not settings.pose_preview:
-            _hint(pose, "Previews the hero stance, leaving the rest pose unchanged", "INFO")
+            _hint(pose, pages.text("hint_e6c2619817"), "INFO")
 
         nudge = _section(
             layout,
-            "Chain overlay",
+            pages.text("sec_chain_overlay"),
             "BONE_DATA",
             "on" if settings.show_nudge_overlay else "off",
         )
@@ -1258,7 +1168,7 @@ class DMF_PT_skeleton(Panel):
         nudge.operator("dmf.update_overlay", text="Update", icon="FILE_REFRESH")
         _hint(
             nudge,
-            "The overlay only draws and follows the bone picked in the bone map or list",
+            pages.text("hint_8b27dc73bd"),
             "INFO",
         )
         if settings.nudge_overlay_error:
@@ -1266,7 +1176,7 @@ class DMF_PT_skeleton(Panel):
 
         preview = _section(
             layout,
-            "Hand animation preview",
+            pages.text("sec_hand_animation_preview"),
             "PLAY",
             "live" if settings.hand_preview_active else "off",
         )
@@ -1281,12 +1191,12 @@ class DMF_PT_skeleton(Panel):
         else:
             _hint(
                 preview,
-                "Pick a hand or finger row, and Stop restores the actions and pose",
+                pages.text("hint_d48c17eed0"),
                 "INFO",
             )
 
         if not settings.bone_map:
-            _hint(layout, "No rows yet, so scan the custom rig or add one", "QUESTION")
+            _hint(layout, pages.text("hint_de9162e170"), "QUESTION")
             return
         index = max(0, min(settings.bone_map_index, len(settings.bone_map) - 1))
         entry = settings.bone_map[index]
@@ -1308,12 +1218,6 @@ class DMF_PT_skeleton(Panel):
         ui_popit.glyphs(
             edit,
             ["dmf.rename_bones", "dmf.mark_extra", "dmf.ignore_entry", "dmf.clear_target"],
-            labels={
-                "dmf.rename_bones": "Rename",
-                "dmf.mark_extra": "Mark extra",
-                "dmf.ignore_entry": "Ignore",
-                "dmf.clear_target": "Clear target",
-            },
         )
         ui_popit.column_header(
             layout,
@@ -1341,7 +1245,7 @@ class DMF_PT_skeleton(Panel):
         mapped = bool(settings.show_bone_map and settings.target_armature is not None)
         visual = _section(
             layout,
-            "Bone map",
+            pages.text("sec_bone_map"),
             "VIEW3D",
             f"{settings.bone_map_plane.lower()} {len(settings.hierarchy)}" if mapped else "off",
         )
@@ -1352,7 +1256,6 @@ class DMF_PT_skeleton(Panel):
         ui_popit.glyphs(
             visual,
             ["dmf.pick_bone_map", "dmf.refresh_hierarchy"],
-            labels={"dmf.pick_bone_map": "Pick", "dmf.refresh_hierarchy": "Read"},
         )
         if settings.bone_map_error:
             _hint(visual, f"Map draw failed: {settings.bone_map_error}", "ERROR", alert=True)
@@ -1365,18 +1268,13 @@ class DMF_PT_skeleton(Panel):
             right.label(text=f"{chosen.children} children" if chosen.children else "leaf")
             chain = workbench.bone_chain(settings, chosen.name)
             if chain:
-                _hint(visual, " <- ".join(reversed(chain)), "FILE_PARENT")
+                _hint(visual, pages.text("hint_fb172e5111").join(reversed(chain)), "FILE_PARENT")
 
 
 
+@_panel
 class DMF_PT_skeleton_bones(Panel):
-    bl_label = "Bone list & alignment"
     bl_idname = "DMF_PT_skeleton_bones"
-    bl_parent_id = "DMF_PT_skeleton"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1407,23 +1305,13 @@ class DMF_PT_skeleton_bones(Panel):
         ui_popit.glyphs(
             layout,
             ["dmf.align_bone", "dmf.align_all_bones", "dmf.copy_pose"],
-            labels={
-                "dmf.align_bone": "Align",
-                "dmf.align_all_bones": "Align all",
-                "dmf.copy_pose": "Copy pose",
-            },
         )
-        _hint(layout, "Alignment changes the bind pose, so rebind weighted meshes", "INFO")
+        _hint(layout, pages.text("hint_e8acb8d83a"), "INFO")
 
 
+@_panel
 class DMF_PT_weights(Panel):
-    bl_label = "Weights"
     bl_idname = "DMF_PT_weights"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1431,10 +1319,10 @@ class DMF_PT_weights(Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         ui_popit.job(layout, settings)
-        ui_popit.page(layout, settings, "Weights", settings.weight_mode.title(), "MOD_VERTEX_WEIGHT")
+        ui_popit.page(layout, settings, pages.page_title("DMF_PT_weights"), settings.weight_mode.title(), "MOD_VERTEX_WEIGHT")
 
         layout.prop(settings, "weight_mode", text="Method")
-        _hint(layout, "Mapped groups is the strict choice, limited to the vertex's own mapped family", "INFO")
+        _hint(layout, pages.text("hint_0a7881ce24"), "INFO")
         options = layout.column(align=True)
         options.enabled = not settings.job_running
         options.prop(settings, "max_distance", text="Surface reach")
@@ -1443,26 +1331,22 @@ class DMF_PT_weights(Panel):
         _primary(
             layout,
             "dmf.retarget",
-            "Solve & bind",
+            pages.primary_label("dmf.retarget"),
             "MOD_ARMATURE",
             enabled=not settings.job_running and settings.custom_mesh is not None and settings.target_armature is not None,
         )
         if settings.unmatched:
-            _hint(layout, "Unmapped: " + settings.unmatched, "STATUS_WARNING", alert=True)
+            _hint(layout, pages.text("hint_ff45e9da3f") + settings.unmatched, "STATUS_WARNING", alert=True)
 
-        fallback = _section(layout, "Keep the custom rig", "ARMATURE_DATA", "no solve")
+        fallback = _section(layout, pages.text("sec_keep_the_custom_rig"), "ARMATURE_DATA", "no solve")
         _hint(
             fallback,
-            "Renames mapped bones and groups, leaving every painted weight as it is",
+            pages.text("hint_149237f7dd"),
             "INFO",
         )
         ui_popit.glyphs(
             fallback,
             ["dmf.use_mapped_names", "dmf.bake_custom_rig"],
-            labels={
-                "dmf.use_mapped_names": "Use mapped names",
-                "dmf.bake_custom_rig": "Bake hero to custom",
-            },
         )
         fallback.operator(
             "dmf.hero_hierarchy_rig",
@@ -1471,7 +1355,7 @@ class DMF_PT_weights(Panel):
         )
         _hint(
             fallback,
-            "Rebuilds the hero parent tree on the custom rest bones and rebinds the mesh",
+            pages.text("hint_4514e5f332"),
             "INFO",
         )
         _path_row(fallback, settings, "custom_bake_dir", "Bake folder, blank means artifacts")
@@ -1481,7 +1365,7 @@ class DMF_PT_weights(Panel):
         gate = _proof_gate(settings)
         proof = ui_popit.section(
             layout,
-            "Axis proof",
+            pages.text("sec_axis_proof"),
             _CHECK_ICONS.get(gate, "QUESTION"),
             gate,
             alert=gate == "fail",
@@ -1495,24 +1379,18 @@ class DMF_PT_weights(Panel):
                 right.alignment = "RIGHT"
                 right.label(text=check.token)
         else:
-            _hint(proof, "No proof minted yet", "QUESTION")
+            _hint(proof, pages.text("hint_4d52f59c02"), "QUESTION")
         if settings.proof_digest:
             ui_popit.stat(proof, "BLAKE3", settings.proof_digest, "LOCKED")
         ui_popit.glyphs(
             proof,
             ["dmf.mint_proof", "dmf.verify_proof"],
-            labels={"dmf.mint_proof": "Mint", "dmf.verify_proof": "Verify"},
         )
 
 
+@_panel
 class DMF_PT_weights_manual(Panel):
-    bl_label = "Solver detail & weight tools"
     bl_idname = "DMF_PT_weights_manual"
-    bl_parent_id = "DMF_PT_weights"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1545,15 +1423,6 @@ class DMF_PT_weights_manual(Panel):
                 "dmf.limit_influences",
                 "dmf.remove_zero_weights",
             ],
-            labels={
-                "dmf.select_unweighted": "Unweighted",
-                "dmf.assign_active_bone": "Assign",
-                "dmf.smooth_active_group": "Smooth",
-                "dmf.mirror_weights": "Mirror",
-                "dmf.normalize_weights": "Normalize",
-                "dmf.limit_influences": "Limit",
-                "dmf.remove_zero_weights": "Clear zero",
-            },
         )
 
         layout.separator()
@@ -1565,14 +1434,9 @@ class DMF_PT_weights_manual(Panel):
             layout.label(text=f"Tick {settings.proof_tick}", icon="TIME")
 
 
+@_panel
 class DMF_PT_handoff(Panel):
-    bl_label = "Release"
     bl_idname = "DMF_PT_handoff"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1595,14 +1459,14 @@ class DMF_PT_handoff(Panel):
 
         state = "compiled" if compiled else "staged" if staged else "not staged"
         icon = "CHECKMARK" if compiled else "PACKAGE" if staged else "QUESTION"
-        addon = ui_popit.page(layout, settings, "Release", state, icon)
+        addon = ui_popit.page(layout, settings, pages.page_title("DMF_PT_handoff"), state, icon)
         addon.prop(settings, "addon_name", text="Name")
         if folder is not None:
             addon.label(text=str(folder), icon="FILE_FOLDER")
         else:
-            _hint(addon, "No addon folder: set CSDK13 in Setup and a name", "QUESTION")
+            _hint(addon, pages.text("hint_168d2bf44d"), "QUESTION")
         if settings.body_dmx and not settings.vmdl:
-            _hint(addon, "No S2V vmdl set, so choose one under Files", "STATUS_WARNING", alert=True)
+            _hint(addon, pages.text("hint_0391c88b40"), "STATUS_WARNING", alert=True)
 
         built = [row for row in settings.lod_levels if row.object is not None]
         if built:
@@ -1617,22 +1481,17 @@ class DMF_PT_handoff(Panel):
         actions = addon.row(align=True)
         actions.operator("dmf.build_lods", text="Build LODs", icon="MOD_DECIM")
         actions.operator("dmf.export_stage", text="Export & stage", icon="EXPORT")
-        _primary(addon, "dmf.compile", "Compile", "PLAY", enabled=not settings.job_running)
+        _primary(addon, "dmf.compile", pages.primary_label("dmf.compile"), "PLAY", enabled=not settings.job_running)
         _hint(
             addon,
-            "Release packs the compiled addon",
+            pages.text("hint_81faecc233"),
             "INFO",
         )
 
 
+@_panel
 class DMF_PT_handoff_paths(Panel):
-    bl_label = "Content paths & LOD build"
     bl_idname = "DMF_PT_handoff_paths"
-    bl_parent_id = "DMF_PT_handoff"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1643,7 +1502,7 @@ class DMF_PT_handoff_paths(Panel):
         layout.prop(settings, "vmdl_relative", text="vmdl")
         layout.prop(settings, "target_dmx_relative", text="DMX")
 
-        lod = _section(layout, "LOD build", "MOD_DECIM", f"{len(settings.lod_levels)}")
+        lod = _section(layout, pages.text("sec_lod_build"), "MOD_DECIM", f"{len(settings.lod_levels)}")
         lod.prop(settings, "live_lods", text="Use built LODs")
         lod.prop(settings, "generate_lods", text="Replace LOD slots")
         options = lod.column(align=True)
@@ -1653,7 +1512,6 @@ class DMF_PT_handoff_paths(Panel):
         ui_popit.glyphs(
             lod,
             ["dmf.build_lods", "dmf.clear_lods"],
-            labels={"dmf.build_lods": "Build", "dmf.clear_lods": "Clear"},
         )
         for row in [row for row in settings.lod_levels if row.object is not None]:
             line = lod.row(align=True)
@@ -1662,16 +1520,12 @@ class DMF_PT_handoff_paths(Panel):
             right.alignment = "RIGHT"
             right.label(text=f"{row.vertices:,}v")
         if settings.lod_levels and settings.lod_tick != settings.axis_tick:
-            _hint(lod, "Weights or fit changed, so rebuild to match the LODs", "STATUS_WARNING", alert=True)
+            _hint(lod, pages.text("hint_de350746f0"), "STATUS_WARNING", alert=True)
 
 
+@_panel
 class DMF_PT_release(Panel):
-    bl_label = "Pack & install"
     bl_idname = "DMF_PT_release"
-    bl_parent_id = "DMF_PT_handoff"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1682,7 +1536,7 @@ class DMF_PT_release(Panel):
         packed = pak is not None and pak.is_file()
         chain = _section(
             layout,
-            "Build chain",
+            pages.text("sec_build_chain"),
             "PLAY",
             "pak ready" if packed else "no pak",
         )
@@ -1708,45 +1562,30 @@ def _draw_write(layout, settings) -> None:
         layout.label(text=f"{written} clips written", icon="CHECKMARK")
     _hint(
         layout,
-        "Writes Model 22 DMX clips with visual keys and the original frame range, not the vnmskel",
+        pages.text("hint_4b0a01de95"),
         "INFO",
     )
 
 
+@_panel
 class DMF_PT_animation_ik(Panel):
-    bl_label = "IK"
     bl_idname = "DMF_PT_animation_ik"
-    bl_parent_id = "DMF_PT_animations"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         _draw_ik(self.layout, context.scene.dmf)
 
 
+@_panel
 class DMF_PT_animation_tail(Panel):
-    bl_label = "Tail"
     bl_idname = "DMF_PT_animation_tail"
-    bl_parent_id = "DMF_PT_animations"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         _draw_tail(self.layout, context.scene.dmf)
 
 
+@_panel
 class DMF_PT_animation_write(Panel):
-    bl_label = "Write back"
     bl_idname = "DMF_PT_animation_write"
-    bl_parent_id = "DMF_PT_animations"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -1756,21 +1595,16 @@ class DMF_PT_animation_write(Panel):
         _draw_write(layout, settings)
 
 
+@_panel
 class DMF_PT_release_slot(Panel):
-    bl_label = "Addon slot"
     bl_idname = "DMF_PT_release_slot"
-    bl_parent_id = "DMF_PT_release"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
-        slot_box = ui_popit.section(layout, "Addon slot", "FILEBROWSER")
+        slot_box = ui_popit.section(layout, pages.text("sec_addon_slot"), "FILEBROWSER")
         slot_box.prop(settings, "release_slot_number")
         slot_box.prop(settings, "release_pak")
         try:

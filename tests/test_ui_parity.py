@@ -131,7 +131,9 @@ class ListColumnTests(unittest.TestCase):
 
 class CopyTests(unittest.TestCase):
     def test_user_facing_strings_pass_the_writing_rules(self):
-        hits, visible = PROSE.scan(sorted((ROOT / "blender" / "hero_retarget_workbench").glob("*.py")))
+        paths = sorted((ROOT / "blender" / "hero_retarget_workbench").glob("*.py"))
+        paths.append(ROOT / "forge" / "page_content.py")
+        hits, visible = PROSE.scan(paths)
         self.assertGreaterEqual(
             visible,
             PROSE.MIN_VISIBLE_STRINGS,

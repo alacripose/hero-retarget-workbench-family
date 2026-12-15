@@ -48,6 +48,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "blender" / "hero_retarget_workbench"
+PAGE_CONTENT = ROOT / "forge" / "page_content.py"
 
 # Brass Meridian's two-second rule.
 MAX_SENTENCE_WORDS = 24
@@ -162,6 +163,8 @@ LABEL_KEYWORDS = {"text", "name", "title"}
 TOOLTIP_KEYWORDS = {"description", "detail", "message", "confirm_text"}
 # Operator and panel attributes read straight by Blender.
 VISIBLE_ATTRIBUTES = {"bl_label", "bl_description"}
+# Family page writer tables whose values are drawn or listed for the user.
+PAGE_CONTENT_TABLES = {"TEXTS", "GLYPH_LABELS", "PRIMARY_LABELS", "SURFACE", "PAGE_META", "PANEL_LABELS", "BUILD_LABELS"}
 # The add-on's own entry in Preferences.
 BL_INFO_KEYS = {"name", "description", "location", "category"}
 
@@ -229,6 +232,18 @@ def _argument_strings(node: ast.AST):
             yield from _argument_strings(keyword.value)
 
 
+def _table_strings(node: ast.AST):
+    """String values in a page-content table, never its keys."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        yield node.value
+    elif isinstance(node, ast.Dict):
+        for value in node.values:
+            yield from _table_strings(value)
+    elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        for element in node.elts:
+            yield from _table_strings(element)
+
+
 def _visible(tree: ast.AST):
     """Every string Blender, a surface helper or the viewport puts in front of the user."""
     for node in ast.walk(tree):
@@ -238,6 +253,9 @@ def _visible(tree: ast.AST):
                     kind = KIND_TOOLTIP if target.id == "bl_description" else KIND_LABEL
                     for text in _templates(node.value):
                         yield node.lineno, text, kind
+                if isinstance(target, ast.Name) and target.id in PAGE_CONTENT_TABLES:
+                    for text in _table_strings(node.value):
+                        yield node.lineno, text, KIND_LABEL
                 if isinstance(target, ast.Name) and target.id == "bl_info":
                     if isinstance(node.value, ast.Dict):
                         for key, value in zip(node.value.keys, node.value.values):
@@ -442,6 +460,8 @@ def main(argv: list[str] | None = None) -> int:
         return selftest()
 
     paths = sorted(ADDON.glob(args.glob))
+    if args.glob == "*.py" and PAGE_CONTENT.is_file():
+        paths.append(PAGE_CONTENT)
     hits, visible, failures = check(paths)
     if args.json:
         print(json.dumps({"hits": hits, "visible": visible, "failures": failures}, indent=2))
