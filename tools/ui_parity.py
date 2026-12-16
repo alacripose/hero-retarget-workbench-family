@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "blender" / "hero_retarget_workbench"
+PAGE_CONTENT = ROOT / "forge" / "page_content.py"
 
 # Navigation is a surface, not a feature: the header and the Setup page both
 # offer a way back to the workbench editor on purpose.
@@ -49,8 +50,7 @@ def _literal(name: str, source: Path):
 
 
 def page_map() -> tuple[dict[str, str], tuple[str, ...]]:
-    source = ADDON / "ui_props.py"
-    return _literal("PAGE_BY_ID", source), tuple(_literal("PAGES", source))
+    return _literal("PAGE_BY_ID", PAGE_CONTENT), tuple(_literal("PAGES", PAGE_CONTENT))
 
 
 def _helper_ops(text: str) -> dict[str, set[str]]:

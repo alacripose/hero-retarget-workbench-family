@@ -15,6 +15,8 @@ from bpy.props import (
 )
 from bpy.types import Object, PropertyGroup
 
+from forge import page_content as pages
+
 
 HERO_ITEMS: list[tuple[str, str, str]] = [
     ("NONE", "Detect live heroes", "Find the current live hero models through Source 2 Viewer"),
@@ -882,20 +884,7 @@ class DMF_Settings(PropertyGroup):
     props_page: EnumProperty(
         name="Page",
         description="Which page the Hero Retarget properties tab shows",
-        items=[
-            ("SETUP", "Setup", "Live game, CSDK13 and workspace"),
-            ("SOURCE", "Source", "Hero and custom model import"),
-            ("PARTS", "Parts", "Custom model parts and material slots"),
-            ("CLOTH", "Cloth", "Hero meshes and the chains cloth hangs from"),
-            ("SKELETON", "Skeleton", "Bone map and reference pose"),
-            ("RULES", "Rules", "Mapping rules"),
-            ("ANIMATIONS", "Animations", "Clip import and write-back"),
-            ("COMPARE", "Compare", "Split view and preview action"),
-            ("WEIGHTS", "Weights", "Weight solve and the proof gate"),
-            ("MODS", "Mods", "Scan older packages, update them, or backport them"),
-            ("COMPONENTS", "Components", "Stage live cosmetic parts beside a mod"),
-            ("RELEASE", "Release", "Write the model, compile, pack, install and launch"),
-        ],
+        items=pages.page_items(),
         default="SETUP",
     )
 

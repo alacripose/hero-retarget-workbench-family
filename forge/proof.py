@@ -203,7 +203,10 @@ def weights_payload(
 
 
 def _relative(root: Path, relative: str) -> Path:
-    path = Path(relative.replace("\\", "/"))
+    raw = relative.replace("\\", "/")
+    if len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha():
+        raise ProofError(f"proof-path-refused: {relative!r} is not a relative artifact path")
+    path = Path(raw)
     if path.is_absolute() or not path.parts or ".." in path.parts:
         raise ProofError(f"proof-path-refused: {relative!r} is not a relative artifact path")
     root = root.resolve()

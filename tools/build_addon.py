@@ -52,6 +52,7 @@ REQUIRED = (
     "forge/backport.py",
     "forge/components.py",
     "forge/names.py",
+    "forge/page_content.py",
     "forge/paths.py",
     "forge/proof.py",
     "forge/rigmap.py",

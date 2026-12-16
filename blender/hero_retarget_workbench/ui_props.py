@@ -20,6 +20,8 @@ import sys
 import bpy
 from bpy.types import Panel
 
+from forge import page_content as pages
+
 from . import ui, ui_mods
 
 
@@ -37,70 +39,10 @@ def materialize(cls):
 
 ROOT = "DMF_PT_props_main"
 
-# Which page each sidebar panel belongs to. Children follow the page of the panel
-# they are parented to, so the mapping only names every panel once.
-PAGE_BY_ID = {
-    "DMF_PT_setup": "SETUP",
-    "DMF_PT_source": "SOURCE",
-    "DMF_PT_source_files": "SOURCE",
-    "DMF_PT_update": "MODS",
-    "DMF_PT_parts": "PARTS",
-    "DMF_PT_parts_materials": "PARTS",
-    "DMF_PT_cloth": "CLOTH",
-    "DMF_PT_skeleton": "SKELETON",
-    "DMF_PT_skeleton_bones": "SKELETON",
-    "DMF_PT_rules": "RULES",
-    "DMF_PT_animations": "ANIMATIONS",
-    "DMF_PT_animation_ik": "ANIMATIONS",
-    "DMF_PT_animation_tail": "ANIMATIONS",
-    "DMF_PT_animation_write": "ANIMATIONS",
-    "DMF_PT_compare": "COMPARE",
-    "DMF_PT_weights": "WEIGHTS",
-    "DMF_PT_weights_manual": "WEIGHTS",
-    # Staging and compiling live on the Release page: one page owns the whole
-    # export -> compile -> pack -> install chain, so the compile button has one home.
-    "DMF_PT_handoff": "RELEASE",
-    "DMF_PT_handoff_paths": "RELEASE",
-    "DMF_PT_setup_tools": "SETUP",
-    "DMF_PT_setup_toolchains": "SETUP",
-    "DMF_PT_mods": "MODS",
-    "DMF_PT_components": "COMPONENTS",
-    "DMF_PT_release": "RELEASE",
-    "DMF_PT_release_slot": "RELEASE",
-}
-
-PAGES = (
-    "SETUP",
-    "SOURCE",
-    "PARTS",
-    "CLOTH",
-    "SKELETON",
-    "RULES",
-    "ANIMATIONS",
-    "COMPARE",
-    "WEIGHTS",
-    "MODS",
-    "COMPONENTS",
-    "RELEASE",
-)
-
-# Small icon buttons, the way the Properties editor's own tabs read, instead of a
-# text grid. The dropdown stays for discoverability and for keyboard users.
-PAGE_ICONS = {
-    "SETUP": "SETTINGS",
-    "SOURCE": "IMPORT",
-    "PARTS": "MESH_DATA",
-    "CLOTH": "MOD_CLOTH",
-    "SKELETON": "ARMATURE_DATA",
-    "RULES": "FILTER",
-    "ANIMATIONS": "ACTION",
-    "COMPARE": "SPLIT_VERTICAL",
-    "WEIGHTS": "MOD_VERTEX_WEIGHT",
-
-    "MODS": "PACKAGE",
-    "COMPONENTS": "MODIFIER",
-    "RELEASE": "PACKAGE",
-}
+# Page registry comes from the family page content writer.
+PAGE_BY_ID = pages.PAGE_BY_ID
+PAGES = pages.PAGES
+PAGE_ICONS = pages.PAGE_ICONS
 
 
 def draw_page_rail(layout, settings) -> None:
@@ -120,8 +62,7 @@ def draw_page_rail(layout, settings) -> None:
 
 
 def status_icon(settings) -> str:
-    level = getattr(settings, "status_kind", "")
-    return {"ERROR": "ERROR", "WARN": "ERROR", "BUSY": "TIME"}.get(level, "INFO")
+    return pages.status_icon(getattr(settings, "status_kind", ""))
 
 
 def draw_page_grid(layout, settings) -> None:
@@ -133,7 +74,7 @@ def draw_page_grid(layout, settings) -> None:
     keeps the two-column text grid and the editor surface gets the rail.
     """
     header = layout.row(align=True)
-    header.label(text="Page", icon="WINDOW")
+    header.label(text=pages.SURFACE["pages_header"], icon="WINDOW")
     header.prop(settings, "props_page", text="")
     grid = layout.grid_flow(columns=2, even_columns=True, even_rows=True, align=True)
     for page in PAGES:
@@ -144,9 +85,7 @@ def current_page(context) -> str:
     scene = getattr(context, "scene", None)
     settings = getattr(scene, "dmf", None) if scene is not None else None
     page = getattr(settings, "props_page", "") if settings is not None else ""
-    # A file saved before the merge still carries HANDOFF; it opens the page that
-    # now owns staging and compiling instead of an empty one.
-    return "RELEASE" if page == "HANDOFF" else page
+    return pages.current_page_name(page)
 
 
 def mirror_id(panel_idname: str) -> str:
@@ -239,7 +178,7 @@ def mirror(
 
 
 class DMF_PT_props_main(Panel):
-    bl_label = "Hero Retarget Workbench"
+    bl_label = pages.SURFACE["props_title"]
     bl_idname = ROOT
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
@@ -259,12 +198,12 @@ class DMF_PT_props_main(Panel):
         editor = ui.surface_name() == "editor"
         layout.operator(
             "dmf.open_workbench",
-            text="Open the Workbench editor" if editor else "Open the Workbench page",
+            text=pages.SURFACE["open_editor"] if editor else pages.SURFACE["open_props_page"],
             icon="WINDOW" if editor else "PROPERTIES",
         )
         if not editor:
             layout.label(
-                text="This Blender build cannot register editor types, so pages open here",
+                text=pages.SURFACE["fallback_props"],
                 icon="INFO",
             )
         error = ui.surface_error()

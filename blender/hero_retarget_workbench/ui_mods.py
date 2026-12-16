@@ -13,6 +13,7 @@ from pathlib import Path
 
 import bpy
 from bpy.types import Panel
+from forge import page_content as pages
 
 from . import properties, ui, ui_popit
 
@@ -44,14 +45,9 @@ def _project_label(row) -> str:
     return "Open project" if blend else "Create project"
 
 
+@ui._panel
 class DMF_PT_setup_tools(Panel):
-    bl_label = "Tools & clients"
     bl_idname = "DMF_PT_setup_tools"
-    bl_parent_id = "DMF_PT_setup"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -59,7 +55,7 @@ class DMF_PT_setup_tools(Panel):
 
         tools = ui_popit.section(
             layout,
-            "Source 2 Viewer",
+            pages.text("sec_source_2_viewer"),
             "FILEBROWSER",
             settings.s2v_version or ("installed" if settings.s2v_cli else "not installed"),
             alert=not settings.s2v_cli,
@@ -73,7 +69,7 @@ class DMF_PT_setup_tools(Panel):
 
         csdk = _section(
             layout,
-            "Game clients",
+            pages.text("sec_game_clients"),
             "PACKAGE",
             Path(settings.mod_target_client).name if settings.mod_target_client else "choose one",
         )
@@ -108,17 +104,13 @@ class DMF_PT_setup_tools(Panel):
             use.operator("dmf.use_client", text="Use for extraction", icon="CHECKMARK")
             use.operator("dmf.use_backport_client", text="Use for backport", icon="LOOP_BACK")
         else:
-            _hint(csdk, "Scan Steam libraries or add a game folder", "QUESTION")
-            _hint(csdk, "A compiler host builds, while a game with Citadel VPKs accepts backports", "INFO")
+            _hint(csdk, pages.text("hint_4accd64761"), "QUESTION")
+            _hint(csdk, pages.text("hint_1615df5330"), "INFO")
 
 
+@ui._panel
 class DMF_PT_setup_toolchains(Panel):
-    bl_label = "Compile toolchains"
     bl_idname = "DMF_PT_setup_toolchains"
-    bl_parent_id = "DMF_PT_setup_tools"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -127,7 +119,7 @@ class DMF_PT_setup_toolchains(Panel):
 
         chain = _section(
             layout,
-            "Active compiler",
+            pages.text("sec_active_compiler"),
             "TOOL_SETTINGS",
             core.tools_build(settings) or "choose one",
         )
@@ -150,20 +142,15 @@ class DMF_PT_setup_toolchains(Panel):
                 if row.tool_active:
                     chain.label(text=row.path, icon="FILE_FOLDER")
         else:
-            _hint(chain, "Find clients lists every compiler host and its build", "INFO")
+            _hint(chain, pages.text("hint_0e1b105e66"), "INFO")
         row = chain.row(align=True)
         row.operator("dmf.open_csdk_page", text="Get CSDK", icon="URL")
         row.operator("dmf.install_csdk", text="Install zip", icon="FILEBROWSER")
 
 
+@ui._panel
 class DMF_PT_mods(Panel):
-    bl_label = "Mods"
     bl_idname = "DMF_PT_mods"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -173,12 +160,12 @@ class DMF_PT_mods(Panel):
         ui_popit.page(
             layout,
             settings,
-            "Mods",
+            pages.page_title("DMF_PT_mods"),
             f"{settings.mods_scanned} found" if settings.mods_scanned else "not scanned",
             "PACKAGE",
         )
 
-        scan = _section(layout, "Scan folders", "FILE_FOLDER", f"{len(settings.scan_roots)} roots")
+        scan = _section(layout, pages.text("sec_scan_folders"), "FILE_FOLDER", f"{len(settings.scan_roots)} roots")
         if settings.scan_roots:
             ui_popit.column_header(
                 scan,
@@ -204,7 +191,7 @@ class DMF_PT_mods(Panel):
             remove.alert = True
             remove.operator("dmf.remove_scan_root", text="Remove", icon="REMOVE")
         else:
-            _hint(scan, "No scan folders yet", "QUESTION")
+            _hint(scan, pages.text("hint_eaaa185e1b"), "QUESTION")
             scan.operator("dmf.add_scan_root", text="Add folder", icon="ADD")
         if settings.scan_roots:
             scan.prop(settings, "scan_since", text="Since")
@@ -213,7 +200,7 @@ class DMF_PT_mods(Panel):
         if settings.mod_note:
             ui_popit.bubble(scan, settings.mod_note, "INFO")
 
-        found = _section(layout, "Mod collection", "PACKAGE", f"{len(settings.mods)} packages")
+        found = _section(layout, pages.text("sec_mod_collection"), "PACKAGE", f"{len(settings.mods)} packages")
         if settings.mods:
             folders = sum(1 for row in settings.mods if row.kind == "addon")
             vpks = sum(1 for row in settings.mods if row.kind == "vpk")
@@ -246,9 +233,9 @@ class DMF_PT_mods(Panel):
             )
             ui_popit.name_width(found, settings, "mods_name_width")
             if not settings.mod_rows:
-                _hint(found, "No packages of this type in the last scan", "INFO")
+                _hint(found, pages.text("hint_4f432a790c"), "INFO")
         else:
-            _hint(found, "Add a folder and scan for VPKs, addon folders and blends", "QUESTION")
+            _hint(found, pages.text("hint_8c2977bf45"), "QUESTION")
 
         if settings.mod_rows:
             selected = settings.mod_rows[min(settings.mod_index, len(settings.mod_rows) - 1)]
@@ -307,7 +294,7 @@ class DMF_PT_mods(Panel):
                         content_chips.append((value, f"{label} {count}"))
                 contents = _section(
                     layout,
-                    "Contents",
+                    pages.text("sec_contents"),
                     "FILE",
                     f"{len(settings.mod_content_rows)} shown",
                 )
@@ -329,12 +316,12 @@ class DMF_PT_mods(Panel):
                 )
                 ui_popit.name_width(contents, settings, "mod_contents_name_width")
                 if not settings.mod_content_rows:
-                    _hint(contents, "No files of this type in the package", "INFO")
+                    _hint(contents, pages.text("hint_2be8925679"), "INFO")
 
             if settings.mod_match_rows:
                 matches = _section(
                     layout,
-                    "Installed copies",
+                    pages.text("sec_installed_copies"),
                     "PACKAGE",
                     f"{len(settings.mod_match_rows)} matched files",
                 )
@@ -365,7 +352,7 @@ class DMF_PT_mods(Panel):
             if settings.mod_nodes:
                 nodes = _section(
                     layout,
-                    "Old model nodes",
+                    pages.text("sec_old_model_nodes"),
                     "NODETREE",
                     f"{sum(1 for row in settings.mod_nodes if row.selected)} kept",
                 )
@@ -385,12 +372,12 @@ class DMF_PT_mods(Panel):
                     rows=6,
                 )
                 ui_popit.name_width(nodes, settings, "mod_nodes_name_width")
-                _hint(nodes, "Check the old-model sections to copy, and Mesh policy still controls old DMX files")
+                _hint(nodes, pages.text("hint_7654b4c5c1"))
 
             if settings.mod_diffs:
                 diffs = _section(
                     layout,
-                    "Files that differ",
+                    pages.text("sec_files_that_differ"),
                     "FILE_REFRESH",
                     f"{len(settings.mod_diffs)} files",
                 )
@@ -411,12 +398,12 @@ class DMF_PT_mods(Panel):
                 )
                 ui_popit.name_width(diffs, settings, "mod_diffs_name_width")
 
-            actions = _section(layout, "Update and backport", "FILE_REFRESH")
+            actions = _section(layout, pages.text("sec_update_and_backport"), "FILE_REFRESH")
             if selected.kind != "blend":
                 if len(properties.HERO_ITEMS) > 1:
                     actions.prop(settings, "mod_target", text="Target hero")
                 else:
-                    _hint(actions, "Detect the live build on Setup to choose a target hero")
+                    _hint(actions, pages.text("hint_5b5b5aed1a"))
                 row = actions.row(align=True)
                 row.operator("dmf.analyze_mod", text="Analyze", icon="VIEWZOOM")
                 row.operator("dmf.port_mod", text="Update to latest", icon="FILE_REFRESH")
@@ -429,7 +416,7 @@ class DMF_PT_mods(Panel):
                         icon="LOOP_BACK",
                     )
             else:
-                _hint(actions, "Blend projects are edited directly, so update does not apply", "INFO")
+                _hint(actions, pages.text("hint_358cc7a8f4"), "INFO")
             _hint(
                 actions,
                 settings.mod_analysis_note
@@ -439,14 +426,9 @@ class DMF_PT_mods(Panel):
             layout.label(text=settings.mod_report, icon="TEXT")
 
 
+@ui._panel
 class DMF_PT_components(Panel):
-    bl_label = "Components"
     bl_idname = "DMF_PT_components"
-    bl_parent_id = "DMF_PT_main"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "Deadlock"
-    bl_options = set()
 
     def draw(self, context):
         settings = context.scene.dmf
@@ -456,12 +438,12 @@ class DMF_PT_components(Panel):
         ui_popit.page(
             layout,
             settings,
-            "Components",
+            pages.page_title("DMF_PT_components"),
             f"{len(settings.components)} found" if settings.components else "not scanned",
             "MODIFIER",
         )
         model = Path(settings.vmdl).stem if settings.vmdl else (Path(settings.extraction_dir).name if settings.extraction_dir else "no model")
-        source = _section(layout, "Live components", "MESH_DATA", model)
+        source = _section(layout, pages.text("sec_live_components"), "MESH_DATA", model)
         source.operator("dmf.scan_components", text="Find components", icon="VIEWZOOM")
         if settings.components:
             ui_popit.column_header(
@@ -481,9 +463,9 @@ class DMF_PT_components(Panel):
             )
             ui_popit.name_width(source, settings, "components_name_width")
         else:
-            _hint(source, "Extract a model first, and its render meshes appear here", "QUESTION")
+            _hint(source, pages.text("hint_a2f3a9ff11"), "QUESTION")
 
-        target = _section(layout, "Stage beside a mod", "MODIFIER", settings.component_slot or "no body group")
+        target = _section(layout, pages.text("sec_stage_beside_a_mod"), "MODIFIER", settings.component_slot or "no body group")
         target.prop(settings, "component_addon", text="Addon")
         target.prop(settings, "component_vmdl", text="VMDL")
         target.operator("dmf.pick_component_vmdl", text="Choose VMDL", icon="FILEBROWSER")
@@ -491,7 +473,7 @@ class DMF_PT_components(Panel):
         target.prop(settings, "component_slot", text="Body group")
         _hint(
             target,
-            "Adds selected components as RenderMeshFiles and BodyGroup choices, keeping the body",
+            pages.text("hint_e1fa14d792"),
             "INFO",
         )
         target.operator("dmf.stage_components", text="Stage selected", icon="IMPORT")

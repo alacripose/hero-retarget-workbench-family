@@ -24,6 +24,7 @@ class AddonBundleTests(unittest.TestCase):
                 self.assertIn("hero_retarget_workbench/forge/stage.py", names)
                 self.assertIn("hero_retarget_workbench/forge/proof.py", names)
                 self.assertIn("hero_retarget_workbench/forge/weights.py", names)
+                self.assertIn("hero_retarget_workbench/forge/page_content.py", names)
                 self.assertIn("hero_retarget_workbench/proofing.py", names)
                 self.assertIn("hero_retarget_workbench/workbench.py", names)
                 self.assertIn("hero_retarget_workbench/_vendor/blake3/__init__.py", names)

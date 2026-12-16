@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 import textwrap
 
+from forge import page_content as pages
+
 
 def region_width(default: int = 420) -> int:
     """The width of the surface being drawn, in pixels, when Blender knows it."""
@@ -105,7 +107,7 @@ def page(layout, settings, name: str, detail: str = "", icon: str = "NONE", aler
         # One compact build line, the way a native tool names its environment.
         # The three separate rows were half of the Setup page's text weight and
         # repeated on every page. The full paths and build dates live on Setup.
-        labels = {"Extract": "Live", "Compile": "CSDK", "Backport": "Target"}
+        labels = pages.BUILD_LABELS
         parts = []
         for label, value, _marker in rows:
             match = re.search(r"\b(\d{3,})\b", value or "")
@@ -122,7 +124,7 @@ def page(layout, settings, name: str, detail: str = "", icon: str = "NONE", aler
         and getattr(settings, "status", "")
         and kind in {"WARN", "ERROR", "REFUSED"}
     ):
-        icon = "ERROR" if kind in {"WARN", "ERROR", "REFUSED"} else "CHECKMARK" if kind == "OK" else "INFO"
+        icon = pages.status_icon(kind, style="page")
         hint(
             column,
             settings.status,
@@ -258,20 +260,20 @@ def glyphs(layout, buttons, enabled: bool = True, labels: dict | None = None):
         row.scale_y = 1.18
         row.enabled = enabled
         operator = buttons[0]
-        row.operator(operator, text=labels.get(operator, ""), icon=_icon(operator))
+        row.operator(operator, text=labels.get(operator) or pages.glyph_label(operator), icon=_icon(operator))
         return row
     if len(buttons) == 2:
         row = layout.row(align=True)
         row.scale_y = 1.18
         row.enabled = enabled
         for operator in buttons:
-            row.operator(operator, text=labels.get(operator, ""), icon=_icon(operator))
+            row.operator(operator, text=labels.get(operator) or pages.glyph_label(operator), icon=_icon(operator))
         return row
     grid = layout.grid_flow(row_major=True, columns=2, even_columns=True, even_rows=True, align=True)
     grid.scale_y = 1.18
     grid.enabled = enabled
     for operator in buttons:
-        grid.operator(operator, text=labels.get(operator, ""), icon=_icon(operator))
+        grid.operator(operator, text=labels.get(operator) or pages.glyph_label(operator), icon=_icon(operator))
     return grid
 
 
